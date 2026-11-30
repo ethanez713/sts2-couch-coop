@@ -36,11 +36,30 @@ static class EndTurnForAll
         thread.Start();
     }
 
+    // A window from the previous launch can still hold the port for a few seconds while it exits.
+    const int BindAttempts = 30;
+    static readonly TimeSpan BindRetry = TimeSpan.FromSeconds(2);
+
+    static UdpClient Bind(int port)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return new UdpClient(new IPEndPoint(IPAddress.Loopback, port));
+            }
+            catch (SocketException e) when (e.SocketErrorCode == SocketError.AddressAlreadyInUse && attempt < BindAttempts)
+            {
+                Thread.Sleep(BindRetry);
+            }
+        }
+    }
+
     static void Listen(int port)
     {
         try
         {
-            using var udp = new UdpClient(new IPEndPoint(IPAddress.Loopback, port));
+            using var udp = Bind(port);
             while (true)
             {
                 IPEndPoint? from = null;
@@ -57,7 +76,7 @@ static class EndTurnForAll
         }
         catch (Exception e)
         {
-            Log.Error($"[CouchCoop] end-turn listener on port {port} stopped: {e.Message}");
+            Log.Error($"[CouchCoop] end-turn listener on port {port} stopped: {e.GetType().Name} {(e as SocketException)?.SocketErrorCode} {e.Message}");
         }
     }
 
