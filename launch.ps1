@@ -40,7 +40,7 @@ $steamApps = Split-Path (Split-Path $GameDir)
 $modsDir = Join-Path $GameDir "mods"
 $couchMod = Join-Path $PSScriptRoot "mod\bin\CouchCoop"
 if (-not (Test-Path (Join-Path $couchMod "CouchCoop.dll"))) {
-    throw "Couch mod not built. In WSL run: cd ~/sts2_multi/mod && dotnet build -c Release"
+    throw "Couch mod not built. In the mod folder, run: dotnet build -c Release"
 }
 $workshopMods = @{ "3804990566" = "TouchSts2" }
 
@@ -222,7 +222,7 @@ if ($lastLogs) {
 
 foreach ($slot in 0..($players.Count - 1)) {
     $p = $players[$slot]
-    $gameArgs = @("--log-file", (Join-Path $logDir $p.Log), "--couch-seat", "$slot")
+    $gameArgs = @("--log-file", "`"$(Join-Path $logDir $p.Log)`"", "--couch-seat", "$slot")
     if ($slot -eq 0 -and $useSteam) {
         $gameArgs += @("--couch-host", $(if ($resume) { "load" } else { "new" }), "--couch-seats", "$($players.Count)")
     } else {

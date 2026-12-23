@@ -7,8 +7,8 @@ $ErrorActionPreference = "Stop"
 if (Get-Process -Name SlayTheSpire2 -ErrorAction SilentlyContinue) { throw "Close Slay the Spire 2 first." }
 
 $steamId = "76561190000000001"
-# Non-ASCII on purpose: Windows PowerShell reads BOM-less files as ANSI unless told otherwise.
-$sandbox = Join-Path $env:TEMP "sts2-couch-tests-$([char]0xEB)-$PID"
+# A space and a non-ASCII letter, as a Windows user name can have.
+$sandbox = Join-Path $env:TEMP "sts2-couch tests $([char]0xEB) $PID"
 $script:failures = 0
 $script:stubSteam = $null
 
