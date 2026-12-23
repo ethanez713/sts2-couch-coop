@@ -1,0 +1,14 @@
+# The mod's own tests need the game's assemblies, which can't be here; run those locally.
+name: Launcher tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  launcher:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\launcher.tests.ps1
