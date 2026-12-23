@@ -21,9 +21,10 @@ on game internals that any game update could change.
 Windows, with Slay the Spire 2 installed through Steam and the .NET 9 SDK.
 
 1. Build the mod once, and again after changing it:
-   `cd mod && dotnet build -c Release`. The project expects the game at the default
-   Steam path as seen from WSL; anywhere else, add
-   `-p:GameData="<game folder>\data_sts2_windows_x86_64"`.
+   `cd mod`, then `dotnet build -c Release`. It works from Windows or WSL and expects the
+   game at Steam's default path; anywhere else, add
+   `-p:GameData="<game folder>\data_sts2_windows_x86_64"` here and `-GameDir "<game folder>"`
+   when you play.
 2. For touch mode only: subscribe to [Touch-STS2](https://steamcommunity.com/sharedfiles/filedetails/?id=3804990566)
    on the Steam Workshop, then turn on **Touchscreen mode** in the game's input settings.
 
@@ -84,12 +85,17 @@ friends join: the game refuses a connection only when gameplay mods differ.
 
 The client window runs with Steam off and saves to `%APPDATA%\SlayTheSpire2\default\1000\modded\`.
 The host saves to `steam\<your Steam id>\modded\` when hosting through Steam, or
-`default\1\modded\` offline. Normal play never reads a `modded` folder, so an in-progress
+`default\1\modded\` offline. Unmodded play never reads a `modded` folder, so an in-progress
 couch run and a normal co-op run can never overwrite each other.
+
+**If you also play with mods outside this launcher, use `-Offline`.** A Steam-hosted couch
+session shares the `steam\<your Steam id>\modded\` profile that modded play uses, and every
+launch replaces its progress with your unmodded profile's.
 
 Hosting through Steam runs the game on your Steam profile's own `settings.save` with mods on
 and the couch window layout. The launcher keeps your copy in `%LOCALAPPDATA%\sts2-couch\`
-and puts it back when the windows close, or on the next launch if that was missed. Workshop
+and puts it back when the windows close or the launch fails, or on the next launch if that was
+missed. Workshop
 mods are switched off in couch windows, so both modes load the same mods.
 
 **The host's progress is your Steam profile's progress.** Every launch copies your Steam
@@ -114,6 +120,13 @@ Player names live in `%LOCALAPPDATA%\sts2-couch\mp_names.json`, which the launch
 Logs: `%APPDATA%\SlayTheSpire2\logs\couch_host.log` and `couch_client.log`; the last 10 sessions'
 logs are kept in `logs\couch-history\`. Each window's frame timing
 is in its log on the lines starting `[CouchCoop] perf`, with wall-clock times to line the two up.
+
+## Tests
+
+- `tests\launcher.tests.ps1` runs the launcher end to end against a stub game and a throwaway
+  profile: `powershell.exe -ExecutionPolicy Bypass -File tests\launcher.tests.ps1`.
+- `tests/mod` checks, without starting the game, that everything the mod patches still exists in
+  the installed version. Run it after a game update: `cd tests/mod`, then `dotnet run -c Release`.
 
 ## Limits
 
