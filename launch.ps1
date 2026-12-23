@@ -203,7 +203,7 @@ $resume = Test-RunSave $hostSaves
 
 # --log-file turns off Godot's own log rotation, so each launch would overwrite the last session.
 $historyDir = Join-Path $logDir "couch-history"
-$lastLogs = $players | ForEach-Object { Join-Path $logDir $_.Log } | Where-Object { Test-Path $_ }
+$lastLogs = @($players | ForEach-Object { Join-Path $logDir $_.Log } | Where-Object { Test-Path $_ })
 if ($lastLogs) {
     $stamp = (Get-Item $lastLogs[0]).LastWriteTime.ToString("yyyy-MM-ddTHH.mm.ss")
     $to = New-Item -ItemType Directory -Force -Path (Join-Path $historyDir $stamp)
