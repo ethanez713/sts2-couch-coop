@@ -81,7 +81,7 @@ function Wait-Until([scriptblock]$condition, [int]$seconds = 20) {
 
 function Wait-SessionClosed {
     [void](Wait-Until { -not (Get-Process -Name SlayTheSpire2 -ErrorAction SilentlyContinue) })
-    [void](Wait-Until { -not (Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like "*$app*-SyncWhenClosed*" }) })
+    [void](Wait-Until { -not (Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like "*couch-saves.ps1*-SyncWhenClosed*" }) })
 }
 
 function Get-Text([string]$path) { [IO.File]::ReadAllText($path) }
