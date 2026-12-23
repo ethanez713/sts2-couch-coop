@@ -8,13 +8,14 @@ using MegaCrit.Sts2.Core.Logging;
 namespace CouchCoop;
 
 // The couch window's message hook. With one device per window (SeatPointer), it feeds this
-// window only its own device's raw input. Otherwise it lets one player use touch while another
-// uses the mouse. Godot reads touch through WM_TOUCH,
-// and Windows turns every touch into mouse input too, which jumps the shared system cursor
-// away from the mouse player. Touch pointer messages are handled here and never reach
-// DefWindowProc, the step that promotes them to mouse input
-// (https://devblogs.microsoft.com/oldnewthing/20210728-00/?p=105487). Godot then gets the
-// touches as screen-touch events, and its own touch-to-mouse emulation drives the game.
+// window only its own device's raw input, and a finger acts as that device. Otherwise it lets
+// one player use touch while another uses the mouse.
+//
+// Godot reads touch through WM_TOUCH, and Windows turns every touch into mouse input too, which
+// jumps the shared system cursor away from the mouse player. Touch pointer messages are handled
+// here and never reach DefWindowProc, the step that promotes them to mouse input
+// (https://devblogs.microsoft.com/oldnewthing/20210728-00/?p=105487). Without SeatPointer, Godot
+// gets them as screen-touch events, and its own touch-to-mouse emulation drives the game.
 static class CouchWindow
 {
     const uint WM_POINTERUPDATE = 0x0245;
@@ -40,7 +41,12 @@ static class CouchWindow
     // DisplayServerWindows::TIMER_ID_WINDOW_ACTIVATION (Godot 4.5)
     const long GodotActivationTimer = 2;
     const int MA_NOACTIVATEANDEAT = 4;
+    const uint WM_MOUSEFIRST = 0x0200;
+    const uint WM_MOUSEWHEEL = 0x020A;
+    const uint WM_MOUSEHWHEEL = 0x020E;
+    const uint WM_MOUSELAST = WM_MOUSEHWHEEL;
     const uint WM_MOUSEHOVER = 0x02A1;
+    const uint WM_MOUSELEAVE = 0x02A3;
 
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]
     delegate IntPtr WndProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
@@ -121,7 +127,10 @@ static class CouchWindow
         {
             try
             {
-                OnTouch(hwnd, msg, wParam, lParam);
+                if (SeatPointer.Active)
+                    TouchAsPointer(hwnd, msg, wParam, lParam);
+                else
+                    TouchAsScreenTouch(hwnd, msg, wParam, lParam);
             }
             catch (Exception e)
             {
@@ -134,7 +143,7 @@ static class CouchWindow
         {
             return IntPtr.Zero;
         }
-        if (IsMouseMessage(msg) && msg != 0x02A3 && msg is not (0x020A or 0x020E))
+        if (CarriesClientPosition(msg))
         {
             WindowOwnPointer.Pointer = new Vector2((short)((long)lParam & 0xFFFF), (short)(((long)lParam >> 16) & 0xFFFF));
         }
@@ -162,7 +171,7 @@ static class CouchWindow
     }
 
     // With one device per window, this window's pointer comes only from its device's raw input;
-    // the system cursor's messages (driven by every device) and touches are dropped.
+    // the system cursor's messages, driven by every device, are dropped.
     static IntPtr? OwnDeviceOnly(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
         if (msg == WM_INPUT)
@@ -190,19 +199,6 @@ static class CouchWindow
         {
             return MA_NOACTIVATEANDEAT;
         }
-        if (msg is >= WM_POINTERUPDATE and <= WM_POINTERCAPTURECHANGED
-            && GetPointerType(PointerId(wParam), out int type) && type == PT_TOUCH)
-        {
-            try
-            {
-                TouchAsPointer(hwnd, msg, wParam, lParam);
-            }
-            catch (Exception e)
-            {
-                Log.Error($"[CouchCoop] touch message {msg:X} failed: {e.Message}");
-            }
-            return msg == WM_POINTERACTIVATE ? PA_NOACTIVATE : IntPtr.Zero;
-        }
         return null;
     }
 
@@ -228,11 +224,15 @@ static class CouchWindow
         }
     }
 
-    static bool IsMouseMessage(uint msg) => msg is >= 0x0200 and <= 0x020E or 0x02A3;
+    static bool IsMouseMessage(uint msg) => msg is >= WM_MOUSEFIRST and <= WM_MOUSELAST or WM_MOUSELEAVE;
+
+    // Wheel messages carry screen coordinates, and leaving carries none.
+    static bool CarriesClientPosition(uint msg) =>
+        IsMouseMessage(msg) && msg is not (WM_MOUSELEAVE or WM_MOUSEWHEEL or WM_MOUSEHWHEEL);
 
     static uint PointerId(IntPtr wParam) => (uint)((ulong)wParam & 0xFFFF);
 
-    static void OnTouch(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)
+    static void TouchAsScreenTouch(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
         uint id = PointerId(wParam);
         bool canceled = (((ulong)wParam >> 16) & POINTER_FLAG_CANCELED) != 0;
