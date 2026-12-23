@@ -1,9 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
-using System.Text;
-using System.Text.Json;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Multiplayer;
@@ -60,7 +57,7 @@ static class CouchNames
         if (!CouchMod.IsCouchHost || host == null) return;
         try
         {
-            List<(ulong Id, string Name)> fromFile = ReadMpNames();
+            IEnumerable<(ulong Id, string Name)> fromFile = ReadMpNames();
             var fromSteam = new List<(ulong Id, string Name)>();
             AddPersona(fromSteam, host.NetId);
             foreach (ulong id in host.SteamPeers())
@@ -74,7 +71,7 @@ static class CouchNames
                 foreach ((ulong id, string persona) in fromSteam)
                     Names[id] = persona;
                 _seq++;
-                payload = Write(_seq, Names, couch);
+                payload = new NameRoster(_seq, Names, couch).ToJson();
             }
             EndTurnForAll.SendToOthers(MessagePrefix + payload);
         }
@@ -87,24 +84,15 @@ static class CouchNames
     internal static void Merge(string json)
     {
         if (CouchMod.IsCouchHost) return;
-        using JsonDocument doc = JsonDocument.Parse(json);
-        JsonElement root = doc.RootElement;
-        int seq = root.GetProperty("seq").GetInt32();
+        NameRoster roster = NameRoster.Parse(json);
         lock (Gate)
         {
-            if (seq <= _seq) return;
-            _seq = seq;
-            foreach (JsonProperty property in root.GetProperty("names").EnumerateObject())
-            {
-                if (!ulong.TryParse(property.Name, NumberStyles.None, CultureInfo.InvariantCulture, out ulong id))
-                    continue;
-                string? persona = property.Value.GetString();
-                if (!string.IsNullOrEmpty(persona))
-                    Names[id] = persona;
-            }
+            if (roster.Seq <= _seq) return;
+            _seq = roster.Seq;
+            foreach ((ulong id, string persona) in roster.Names)
+                Names[id] = persona;
             CouchPeers.Clear();
-            foreach (JsonElement id in root.GetProperty("couch").EnumerateArray())
-                CouchPeers.Add(id.GetUInt64());
+            CouchPeers.UnionWith(roster.CouchPeers);
         }
     }
 
@@ -118,64 +106,17 @@ static class CouchNames
             into.Add((id, persona));
     }
 
-    static List<(ulong Id, string Name)> ReadMpNames()
+    static IEnumerable<(ulong Id, string Name)> ReadMpNames()
     {
-        var found = new List<(ulong, string)>();
         string path = Path.Combine(Directory.GetCurrentDirectory(), "mp_names.json");
-        if (!File.Exists(path))
+        if (File.Exists(path))
+            return LauncherName.ParseFile(File.ReadAllText(path));
+        if (!_missingFileLogged)
         {
-            if (!_missingFileLogged)
-            {
-                _missingFileLogged = true;
-                Log.Warn($"[CouchCoop] no mp_names.json in {Directory.GetCurrentDirectory()}");
-            }
-            return found;
+            _missingFileLogged = true;
+            Log.Warn($"[CouchCoop] no mp_names.json in {Directory.GetCurrentDirectory()}");
         }
-        using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(path));
-        foreach (JsonElement entry in doc.RootElement.EnumerateArray())
-        {
-            if (!entry.TryGetProperty("net_id", out JsonElement idElement) || !TryId(idElement, out ulong id))
-                continue;
-            if (!entry.TryGetProperty("name", out JsonElement nameElement))
-                continue;
-            string? persona = nameElement.GetString();
-            if (!string.IsNullOrEmpty(persona))
-                found.Add((id, persona));
-        }
-        return found;
-    }
-
-    static bool TryId(JsonElement element, out ulong id)
-    {
-        if (element.ValueKind == JsonValueKind.Number)
-            return element.TryGetUInt64(out id);
-        if (element.ValueKind == JsonValueKind.String &&
-            ulong.TryParse(element.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out id))
-            return true;
-        id = 0;
-        return false;
-    }
-
-    static string Write(int seq, Dictionary<ulong, string> names, ulong[] couch)
-    {
-        var text = new StringBuilder();
-        text.Append("{\"seq\":").Append(seq.ToString(CultureInfo.InvariantCulture)).Append(",\"names\":{");
-        bool first = true;
-        foreach (KeyValuePair<ulong, string> pair in names)
-        {
-            if (!first) text.Append(',');
-            first = false;
-            text.Append('"').Append(pair.Key.ToString(CultureInfo.InvariantCulture)).Append("\":");
-            text.Append(JsonSerializer.Serialize(pair.Value));
-        }
-        text.Append("},\"couch\":[");
-        for (int i = 0; i < couch.Length; i++)
-        {
-            if (i > 0) text.Append(',');
-            text.Append(couch[i].ToString(CultureInfo.InvariantCulture));
-        }
-        text.Append("]}");
-        return text.ToString();
+        return [];
     }
 }
 

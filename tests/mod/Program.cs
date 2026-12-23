@@ -21,6 +21,7 @@ static class Program
             string path = Path.Combine(gameData, name.Name + ".dll");
             return File.Exists(path) ? context.LoadFromAssemblyPath(path) : null;
         };
+        NameRosterTests.Run();
         GameCompatibility.Run();
         Console.WriteLine(_failures == 0 ? "all passed" : $"{_failures} failed");
         return _failures == 0 ? 0 : 1;
