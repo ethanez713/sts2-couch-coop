@@ -1,0 +1,19 @@
+<Project>
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <SteamCommon Condition="'$(OS)' == 'Windows_NT'">C:/Program Files (x86)/Steam/steamapps/common</SteamCommon>
+    <SteamCommon Condition="'$(OS)' != 'Windows_NT'">/mnt/c/Program Files (x86)/Steam/steamapps/common</SteamCommon>
+    <GameData Condition="'$(GameData)' == ''">$(SteamCommon)/Slay the Spire 2/data_sts2_windows_x86_64</GameData>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="sts2" HintPath="$(GameData)/sts2.dll" Private="false" />
+    <Reference Include="GodotSharp" HintPath="$(GameData)/GodotSharp.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(GameData)/0Harmony.dll" Private="false" />
+    <Reference Include="Steamworks.NET" HintPath="$(GameData)/Steamworks.NET.dll" Private="false" />
+  </ItemGroup>
+
+</Project>

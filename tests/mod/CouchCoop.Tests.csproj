@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>CouchCoop.Tests</AssemblyName>
+    <RootNamespace>CouchCoop.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../mod/CouchCoop.csproj" />
+    <AssemblyMetadata Include="GameData" Value="$(GameData)" />
+  </ItemGroup>
+
+</Project>
