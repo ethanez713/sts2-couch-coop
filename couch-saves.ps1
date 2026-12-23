@@ -11,7 +11,6 @@ $userData = Join-Path $env:APPDATA "SlayTheSpire2"
 $logDir = Join-Path $userData "logs"
 $workDir = Join-Path $env:LOCALAPPDATA "sts2-couch"
 $couchProfile = "modded\profile1"
-$hostId = 1
 $seedMarker = Join-Path $workDir "seed.json"
 New-Item -ItemType Directory -Force -Path $logDir, $workDir | Out-Null
 
@@ -41,14 +40,21 @@ function Write-SyncLog([string]$message) {
 
 function Get-FileSha([string]$path) { (Get-FileHash -Algorithm SHA256 $path).Hash }
 
-# Records the files as seeded, so a later sync can tell the host save moved and the Steam save did not.
-function Save-SeedMarker([string]$hostSaves) {
-    $marker = @{
-        steamHash = Get-FileSha (Join-Path $steamSaves "progress.save")
-        hostHash = Get-FileSha (Join-Path $hostSaves "progress.save")
-        hostSaves = $hostSaves
-    }
+# Records both files as last seen in step, so a later sync can tell the host save moved and the
+# Steam save did not.
+function Write-SeedMarker([string]$hostSaves, [string]$steamHash, [string]$hostHash) {
+    $marker = @{ hostSaves = $hostSaves; steamHash = $steamHash; hostHash = $hostHash }
     [IO.File]::WriteAllText($seedMarker, (ConvertTo-Json $marker))
+}
+
+# Only the holder reads or writes the seeded saves and settings: the launcher until the host
+# window is up, then whichever watcher finds every window closed.
+function Enter-SaveLock {
+    $lock = New-Object Threading.Mutex($false, "sts2-couch-saves")
+    # Thrown when a launcher died holding the lock. The lock is still acquired, and cleaning up
+    # after that launcher is what the watcher is for.
+    try { [void]$lock.WaitOne() } catch [Threading.AbandonedMutexException] { }
+    return $lock
 }
 
 # The Steam-hosted couch host runs on the account's real settings.save (mods on, couch window
@@ -75,11 +81,7 @@ function Restore-SteamSettings {
 function Sync-HostProgressToSteam {
     if (-not (Test-Path $seedMarker)) { return }
     $marker = Read-Json $seedMarker
-    $hostSaves = if ($marker.hostSaves) { $marker.hostSaves } else { Get-CouchSaves $hostId }
-    function Save-Marker([string]$steamHash, [string]$hostHash) {
-        [IO.File]::WriteAllText($seedMarker, (ConvertTo-Json @{ steamHash = $steamHash; hostHash = $hostHash; hostSaves = $hostSaves }))
-    }
-    $hostProgress = Join-Path $hostSaves "progress.save"
+    $hostProgress = Join-Path $marker.hostSaves "progress.save"
     $steamProgress = Join-Path $steamSaves "progress.save"
     if (-not (Test-Path $hostProgress)) { return }
     $hostHash = Get-FileSha $hostProgress
@@ -88,7 +90,7 @@ function Sync-HostProgressToSteam {
         $kept = Join-Path $workDir "unsynced\progress-$(Get-Date -Format yyyyMMdd-HHmmss).save"
         New-Item -ItemType Directory -Force -Path (Split-Path $kept) | Out-Null
         Copy-Item $hostProgress $kept
-        Save-Marker $marker.steamHash $hostHash
+        Write-SeedMarker $marker.hostSaves $marker.steamHash $hostHash
         Write-SyncLog "Steam progress changed since the couch session was seeded; couch progress was NOT copied to Steam. Kept at $kept"
         return
     }
@@ -99,12 +101,25 @@ function Sync-HostProgressToSteam {
     Copy-Item $hostProgress $staged -Force
     [IO.File]::SetLastWriteTimeUtc($staged, $cloudTime)
     Move-Item $staged $steamProgress -Force
-    Save-Marker $hostHash $hostHash
+    Write-SeedMarker $marker.hostSaves $hostHash $hostHash
     Write-SyncLog "Copied couch host progress to the Steam profile."
 }
 
-if ($SyncWhenClosed) {
-    while (Get-Process -Name SlayTheSpire2 -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 5 }
-    Sync-HostProgressToSteam
+# Settings first: a sync that fails must not leave the owner's normal play on couch settings.
+function Complete-CouchSession {
     Restore-SteamSettings
+    Sync-HostProgressToSteam
+}
+
+function Test-GameRunning { [bool](Get-Process -Name SlayTheSpire2 -ErrorAction SilentlyContinue) }
+
+if ($SyncWhenClosed) {
+    do {
+        while (Test-GameRunning) { Start-Sleep -Seconds 5 }
+        $lock = Enter-SaveLock
+        # A launcher may have started the next session while this watcher waited for the lock.
+        $closed = -not (Test-GameRunning)
+        if ($closed) { Complete-CouchSession }
+        $lock.ReleaseMutex()
+    } until ($closed)
 }

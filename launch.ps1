@@ -15,12 +15,14 @@ param(
     [switch]$Offline,
     # Empty keeps the game's default (Direct3D 12 here).
     [ValidateSet("", "d3d12", "vulkan", "opengl3")] [string]$Renderer = "",
+    # How long the host window gets to start listening before the client dials it.
+    [int]$HostStartSeconds = 12,
     [string]$GameDir = "C:\Program Files (x86)\Steam\steamapps\common\Slay the Spire 2"
 )
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "couch-saves.ps1")
 
-if (Get-Process -Name SlayTheSpire2 -ErrorAction SilentlyContinue) {
+if (Test-GameRunning) {
     throw "Slay the Spire 2 is already running. Close it first; the host needs port 33771 free."
 }
 
@@ -119,14 +121,21 @@ function Merge-CoopAscension([string[]]$couchProgress, [string]$steamProgress) {
     if ($null -eq $max) { return }
     return @{ max = [int]$max; preferred = [Math]::Min([int]$preferred, [int]$max) }
 }
-Sync-HostProgressToSteam
-Restore-SteamSettings
 
 function Test-RunSave([string]$saves) {
     $save = Join-Path $saves "current_run_mp.save"
     # The game resumes from the .backup alone when a crash cut its save off mid-rename.
     (Test-Path $save) -or (Test-Path "$save.backup")
 }
+
+# Started first, so it cleans up even when this launcher fails or is closed part-way: it waits on
+# the lock, which the launcher's exit gives up.
+$saveLock = Enter-SaveLock
+Start-Process powershell.exe -WindowStyle Hidden -ArgumentList @(
+    "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$PSScriptRoot\couch-saves.ps1`"", "-SyncWhenClosed")
+Complete-CouchSession
+# The marker describes the last session's saves, which are about to be replaced.
+Remove-Item $seedMarker -ErrorAction SilentlyContinue
 
 # A saved run records the host's net id (1 offline, the Steam id when hosted through Steam), so
 # it resumes only in the mode that started it.
@@ -192,7 +201,7 @@ for ($slot = 0; $slot -lt $players.Count; $slot++) {
     [IO.File]::WriteAllText($target, (ConvertTo-Json $settings -Depth 10))
 }
 
-Save-SeedMarker $hostSaves
+Write-SeedMarker $hostSaves (Get-FileSha (Join-Path $steamSaves "progress.save")) (Get-FileSha $couchProgress[0])
 
 # Offline, --fastmp is the game's own loopback mode: ENet on 127.0.0.1:33771 instead of Steam
 # networking, every window with Steam off (see above). Hosted through Steam, the couch mod opens
@@ -231,10 +240,9 @@ foreach ($slot in 0..($players.Count - 1)) {
     if ($slot -eq 0 -and $useSteam) { $env:SteamAppId = "2868840" }
     Start-Process -FilePath $exe -WorkingDirectory $workDir -ArgumentList $gameArgs
     Remove-Item Env:SteamAppId -ErrorAction SilentlyContinue
-    # A client's join times out after 10 s, so the host must be listening first.
-    if ($slot -eq 0) { Start-Sleep -Seconds 12 }
+    if ($slot -eq 0) {
+        $saveLock.ReleaseMutex()
+        # A client's join times out after 10 s, so the host must be listening first.
+        Start-Sleep -Seconds $HostStartSeconds
+    }
 }
-
-# The launcher exits now; a hidden copy of couch-saves.ps1 waits for the windows to close.
-Start-Process powershell.exe -WindowStyle Hidden -ArgumentList @(
-    "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$PSScriptRoot\couch-saves.ps1`"", "-SyncWhenClosed")
