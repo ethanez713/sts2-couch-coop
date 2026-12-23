@@ -16,8 +16,9 @@ namespace CouchCoop;
 // pointer are rewritten to use the window's own last input position instead.
 static class WindowOwnPointer
 {
-    // From a scan of sts2.dll for the calls below; nested lambda and async types are scanned too.
-    static readonly Type[] GameCallers =
+    // Every type in sts2.dll that makes the calls below, as tests/mod checks. Nested lambda and
+    // async types are rewritten too.
+    internal static readonly Type[] GameCallers =
     {
         typeof(MegaCrit.Sts2.Core.Nodes.Combat.NMouseCardPlay),
         typeof(MegaCrit.Sts2.Core.Nodes.Combat.NTargetingArrow),
@@ -34,7 +35,10 @@ static class WindowOwnPointer
     // Optional mods, loaded only in some setups.
     static readonly string[] ModCallers = { "TouchSts2.TouchRuntime" };
 
-    static readonly Dictionary<MethodInfo, MethodInfo> Replacements = new()
+    internal static readonly MethodInfo? HotkeyHandler =
+        AccessTools.Method(typeof(MegaCrit.Sts2.Core.Nodes.CommonUi.NHotkeyManager), "_UnhandledInput");
+
+    internal static readonly Dictionary<MethodInfo, MethodInfo> Replacements = new()
     {
         [AccessTools.Method(typeof(Viewport), nameof(Viewport.GetMousePosition))] =
             AccessTools.Method(typeof(WindowOwnPointer), nameof(MousePosition)),
@@ -85,8 +89,7 @@ static class WindowOwnPointer
         // Hotkeys may be bound to mouse buttons, which here reach a window that isn't focused.
         try
         {
-            MethodInfo hotkeys = AccessTools.Method(typeof(MegaCrit.Sts2.Core.Nodes.CommonUi.NHotkeyManager), "_UnhandledInput");
-            harmony.Patch(hotkeys, transpiler: new HarmonyMethod(AccessTools.Method(typeof(WindowOwnPointer), nameof(RewriteFocusCheck))));
+            harmony.Patch(HotkeyHandler, transpiler: new HarmonyMethod(AccessTools.Method(typeof(WindowOwnPointer), nameof(RewriteFocusCheck))));
         }
         catch (Exception e)
         {
@@ -96,7 +99,7 @@ static class WindowOwnPointer
     }
 
     // A static replacement takes the original's instance (if any) as its first parameter.
-    static bool SameStackShape(MethodInfo original, MethodInfo replacement)
+    internal static bool SameStackShape(MethodInfo original, MethodInfo replacement)
     {
         IEnumerable<Type> takes = original.GetParameters().Select(p => p.ParameterType);
         if (!original.IsStatic)
@@ -107,7 +110,7 @@ static class WindowOwnPointer
                && takes.SequenceEqual(replacement.GetParameters().Select(p => p.ParameterType));
     }
 
-    static IEnumerable<MethodBase> MethodsOf(Type type)
+    internal static IEnumerable<MethodBase> MethodsOf(Type type)
     {
         const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance
                                  | BindingFlags.Static | BindingFlags.DeclaredOnly;
@@ -116,7 +119,7 @@ static class WindowOwnPointer
         return own.Concat(type.GetNestedTypes(all).Where(t => !t.ContainsGenericParameters).SelectMany(MethodsOf));
     }
 
-    static bool CallsPointerApi(MethodBase method)
+    internal static bool CallsPointerApi(MethodBase method)
     {
         try
         {

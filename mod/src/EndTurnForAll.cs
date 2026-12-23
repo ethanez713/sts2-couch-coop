@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Text;
 using System.Threading;
 using Godot;
@@ -130,7 +132,8 @@ static class EndTurnForAllButton
     // Ping's art is 150 px wide; the longer label needs a wider banner beside it.
     const float Width = 240;
     const float Gap = 8;
-    static readonly System.Collections.Generic.Dictionary<NPingButton, Control> Clones = new();
+    static readonly Dictionary<NPingButton, Control> Clones = new();
+    static readonly FieldInfo? PingState = AccessTools.Field(typeof(NPingButton), "_state");
 
     // A script-less copy of the Ping button's scene keeps its art and font, and as its child
     // it rides the same slide-in and slide-out animations.
@@ -190,7 +193,7 @@ static class EndTurnForAllButton
     {
         if (Clones.TryGetValue(__instance, out Control? clone))
         {
-            clone.Visible = Traverse.Create(__instance).Field("_state").GetValue()?.ToString() == "Enabled";
+            clone.Visible = PingState?.GetValue(__instance)?.ToString() == "Enabled";
         }
     }
 }

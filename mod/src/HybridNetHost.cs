@@ -214,6 +214,9 @@ sealed class HybridNetHost : NetHost
 [HarmonyPatch(typeof(NetHostGameService), nameof(NetHostGameService.StartSteamHost))]
 static class HybridSteamHost
 {
+    static readonly FieldInfo? NetHostField = AccessTools.Field(typeof(NetHostGameService), "_netHost");
+    static readonly MethodInfo? SetPlatform = AccessTools.PropertySetter(typeof(NetHostGameService), nameof(NetHostGameService.Platform));
+
     static bool Prefix(NetHostGameService __instance, int maxClients, ref Task<NetErrorInfo?> __result)
     {
         if (!CouchMod.IsCouchHost) return true;
@@ -232,6 +235,8 @@ static class HybridSteamHost
             Log.Error($"[CouchCoop] steam lobby size {steamLobby} for {seats} couch seats; using 1");
             steamLobby = 1;
         }
+        if (NetHostField == null || SetPlatform == null)
+            throw new MissingMemberException(nameof(NetHostGameService), "_netHost or Platform");
         var hybrid = new HybridNetHost(__instance);
         NetErrorInfo? enetError = hybrid.StartEnet(couchClients);
         if (enetError.HasValue)
@@ -242,11 +247,8 @@ static class HybridSteamHost
         // NetHostGameService.Update runs only once Steam reports connected, so a couch client
         // that dials during CreateLobby waits until the lobby exists.
         hybrid.Installed();
-        AccessTools.Field(typeof(NetHostGameService), "_netHost").SetValue(__instance, hybrid);
-        PropertyInfo platform = AccessTools.Property(typeof(NetHostGameService), nameof(NetHostGameService.Platform));
-        MethodInfo setPlatform = platform.GetSetMethod(true)
-            ?? throw new MissingMethodException(nameof(NetHostGameService), "set_Platform");
-        setPlatform.Invoke(__instance, new object[] { PlatformType.Steam });
+        NetHostField.SetValue(__instance, hybrid);
+        SetPlatform.Invoke(__instance, new object[] { PlatformType.Steam });
         Log.Info($"[CouchCoop] hybrid host, steam lobby {steamLobby}, enet {couchClients} on {HybridNetHost.Port}");
         __result = hybrid.StartSteam(steamLobby);
         return false;

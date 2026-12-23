@@ -1,5 +1,8 @@
 using System.Collections.Generic;
+using System.Reflection;
 using Godot;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Nodes.CommonUi;
 
 namespace CouchCoop;
 
@@ -13,6 +16,11 @@ static class SoftwareCursor
     static Input.MouseModeEnum _mode = Input.MouseModeEnum.Visible;
     static readonly Dictionary<Input.CursorShape, (Texture2D Texture, Vector2 HotSpot)> Shapes = new();
     static readonly Dictionary<Resource, Texture2D> Textures = new();
+
+    static readonly FieldInfo? InspectCursor = AccessTools.Field(typeof(NCursorManager), "_cursorInspect");
+    static readonly FieldInfo? LastSetCursor = AccessTools.Field(typeof(NCursorManager), "_lastSetCursor");
+    static readonly MethodInfo? UpdateCursor = AccessTools.Method(typeof(NCursorManager), "UpdateCursor");
+    static readonly MethodInfo? RefreshCursorShown = AccessTools.Method(typeof(NCursorManager), "RefreshCursorShown");
 
     public static void Install(SceneTree tree)
     {
@@ -28,32 +36,29 @@ static class SoftwareCursor
     // routed here, and it skips re-setting an image it already set; take them from it directly.
     public static void AdoptGameCursor()
     {
-        System.Type? type = HarmonyLib.AccessTools.TypeByName("MegaCrit.Sts2.Core.Nodes.CommonUi.NCursorManager");
         SceneTree tree = (SceneTree)Engine.GetMainLoop();
-        Node? manager = type == null ? null : FindNode(tree.Root, type);
-        if (manager == null)
+        if (FindCursorManager(tree.Root) is not { } manager)
         {
             return;
         }
-        var fields = HarmonyLib.Traverse.Create(manager);
-        if (fields.Field("_cursorInspect").GetValue() is Image inspect)
+        if (InspectCursor?.GetValue(manager) is Image inspect)
         {
             SetCustomMouseCursor(inspect, Input.CursorShape.Help, new Vector2(12, 12));
         }
-        fields.Field("_lastSetCursor").SetValue(null);
-        fields.Method("UpdateCursor").GetValue();
-        fields.Method("RefreshCursorShown").GetValue();
+        LastSetCursor?.SetValue(manager, null);
+        UpdateCursor?.Invoke(manager, null);
+        RefreshCursorShown?.Invoke(manager, null);
     }
 
-    static Node? FindNode(Node node, System.Type type)
+    static NCursorManager? FindCursorManager(Node node)
     {
-        if (type.IsInstanceOfType(node))
+        if (node is NCursorManager manager)
         {
-            return node;
+            return manager;
         }
         foreach (Node child in node.GetChildren())
         {
-            if (FindNode(child, type) is { } found)
+            if (FindCursorManager(child) is { } found)
             {
                 return found;
             }
