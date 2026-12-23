@@ -15,10 +15,14 @@ $hostId = 1
 $seedMarker = Join-Path $workDir "seed.json"
 New-Item -ItemType Directory -Force -Path $logDir, $workDir | Out-Null
 
+# Not Get-Content: Windows PowerShell 5 reads a file without a BOM as ANSI, which garbles the
+# game's UTF-8 saves and any path under a non-ASCII user name.
+function Read-Json([string]$path) { [IO.File]::ReadAllText($path) | ConvertFrom-Json }
+
 $steamAccount = Get-ChildItem (Join-Path $userData "steam") -Directory -ErrorAction SilentlyContinue |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if (-not $steamAccount) { throw "No Steam save folder under $userData\steam. Run the game through Steam once first." }
-$profileId = (Get-Content (Join-Path $steamAccount.FullName "profile.save") -Raw | ConvertFrom-Json).last_profile_id
+$profileId = (Read-Json (Join-Path $steamAccount.FullName "profile.save")).last_profile_id
 $steamSaves = Join-Path $steamAccount.FullName "profile$profileId\saves"
 $steamId = $steamAccount.Name
 $steamSettings = Join-Path $steamAccount.FullName "settings.save"
@@ -70,7 +74,7 @@ function Restore-SteamSettings {
 # the cloud lacks, and only the game can upload one.
 function Sync-HostProgressToSteam {
     if (-not (Test-Path $seedMarker)) { return }
-    $marker = Get-Content $seedMarker -Raw | ConvertFrom-Json
+    $marker = Read-Json $seedMarker
     $hostSaves = if ($marker.hostSaves) { $marker.hostSaves } else { Get-CouchSaves $hostId }
     function Save-Marker([string]$steamHash, [string]$hostHash) {
         [IO.File]::WriteAllText($seedMarker, (ConvertTo-Json @{ steamHash = $steamHash; hostHash = $hostHash; hostSaves = $hostSaves }))

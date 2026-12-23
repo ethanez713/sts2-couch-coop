@@ -150,7 +150,7 @@ function Get-WorkshopModsOff {
     $workshop = Join-Path $steamApps "workshop\content\2868840"
     if (-not (Test-Path $workshop)) { return }
     Get-ChildItem $workshop -Directory | ForEach-Object { Get-ChildItem $_.FullName -Filter *.json -File } |
-        ForEach-Object { try { (Get-Content $_.FullName -Raw | ConvertFrom-Json).id } catch { $null } } |
+        ForEach-Object { try { (Read-Json $_.FullName).id } catch { $null } } |
         Where-Object { $_ } | Sort-Object -Unique |
         ForEach-Object { @{ id = $_; source = "steam_workshop"; is_enabled = $false } }
 }
@@ -180,7 +180,7 @@ for ($slot = 0; $slot -lt $players.Count; $slot++) {
         Set-ProgressInt $couchProgress[$slot] "preferred_multiplayer_ascension" $coopAscension.preferred
     }
     $steamHosted = $useSteam -and $slot -eq 0
-    $settings = Get-Content $(if ($steamHosted) { $steamSettingsBackup } else { $steamSettings }) -Raw | ConvertFrom-Json
+    $settings = Read-Json $(if ($steamHosted) { $steamSettingsBackup } else { $steamSettings })
     $layout = Get-Layout $slot
     # The game caps an unfocused window at 30 FPS unless it is in a multiplayer session, but it
     # decides when focus is lost: the window that loses focus on the main menu stays capped.
