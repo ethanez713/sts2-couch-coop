@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -24,7 +25,29 @@ static class SeatPointer
     const uint RIDEV_INPUTSINK = 0x00000100;
     const ushort MOUSE_MOVE_ABSOLUTE = 0x01;
     const ushort MOUSE_VIRTUAL_DESKTOP = 0x02;
+    const ushort RI_MOUSE_LEFT_BUTTON_DOWN = 0x0001;
+    const ushort RI_MOUSE_LEFT_BUTTON_UP = 0x0002;
+    const ushort RI_MOUSE_RIGHT_BUTTON_DOWN = 0x0004;
+    const ushort RI_MOUSE_RIGHT_BUTTON_UP = 0x0008;
+    const ushort RI_MOUSE_MIDDLE_BUTTON_DOWN = 0x0010;
+    const ushort RI_MOUSE_MIDDLE_BUTTON_UP = 0x0020;
+    const ushort RI_MOUSE_BUTTON_4_DOWN = 0x0040;
+    const ushort RI_MOUSE_BUTTON_4_UP = 0x0080;
+    const ushort RI_MOUSE_BUTTON_5_DOWN = 0x0100;
+    const ushort RI_MOUSE_BUTTON_5_UP = 0x0200;
+    const ushort RI_MOUSE_WHEEL = 0x0400;
+    const ushort RI_MOUSE_HWHEEL = 0x0800;
+    const int RIM_INPUTSINK = 1;
+    const float WHEEL_DELTA = 120;
     const uint WM_MOUSEMOVE = 0x0200;
+    const int SM_CXSCREEN = 0;
+    const int SM_CYSCREEN = 1;
+    const int SM_CXDOUBLECLK = 36;
+    const int SM_XVIRTUALSCREEN = 76;
+    const int SM_YVIRTUALSCREEN = 77;
+    const int SM_CXVIRTUALSCREEN = 78;
+    const int SM_CYVIRTUALSCREEN = 79;
+    const uint SPI_GETMOUSESPEED = 0x0070;
 
     // Touchpad HID vendors; a precision touchpad's synthesized mouse input has no device handle.
     static readonly string[] TouchpadIds = { "ELAN", "SYNA", "MSFT0001", "ALPS", "ATML", "CYAP", "SYN1", "FTE" };
@@ -41,16 +64,12 @@ static class SeatPointer
     // --couch-pointer <touchpad|mouse|text in the device path> [--couch-pointer-speed <x>]
     public static void Configure()
     {
-        string[] args = OS.GetCmdlineArgs();
-        int i = Array.IndexOf(args, "--couch-pointer");
-        if (i < 0 || i + 1 >= args.Length)
+        if (CouchMod.ArgValue("--couch-pointer") is not { } selector)
         {
             return;
         }
-        _selector = args[i + 1];
-        int s = Array.IndexOf(args, "--couch-pointer-speed");
-        if (s >= 0 && s + 1 < args.Length && float.TryParse(args[s + 1], System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out float speed))
+        _selector = selector;
+        if (float.TryParse(CouchMod.ArgValue("--couch-pointer-speed"), NumberStyles.Float, CultureInfo.InvariantCulture, out float speed))
         {
             _speed = speed;
         }
@@ -116,8 +135,7 @@ static class SeatPointer
 
     public static void OnRawInput(IntPtr wParam, IntPtr lParam)
     {
-        // RIM_INPUTSINK: delivered while another window is in front.
-        if ((long)wParam == 1 && !_loggedBackground)
+        if ((long)wParam == RIM_INPUTSINK && !_loggedBackground)
         {
             _loggedBackground = true;
             Log.Info("[CouchCoop] receiving pointer input while in the background");
@@ -194,8 +212,8 @@ static class SeatPointer
         if ((mouse.Flags & MOUSE_MOVE_ABSOLUTE) != 0)
         {
             bool desktop = (mouse.Flags & MOUSE_VIRTUAL_DESKTOP) != 0;
-            int left = desktop ? GetSystemMetrics(76) : 0, top = desktop ? GetSystemMetrics(77) : 0;
-            int width = GetSystemMetrics(desktop ? 78 : 0), height = GetSystemMetrics(desktop ? 79 : 1);
+            int left = desktop ? GetSystemMetrics(SM_XVIRTUALSCREEN) : 0, top = desktop ? GetSystemMetrics(SM_YVIRTUALSCREEN) : 0;
+            int width = GetSystemMetrics(desktop ? SM_CXVIRTUALSCREEN : SM_CXSCREEN), height = GetSystemMetrics(desktop ? SM_CYVIRTUALSCREEN : SM_CYSCREEN);
             var screen = new Point { X = left + (int)(mouse.LastX / 65535.0 * width), Y = top + (int)(mouse.LastY / 65535.0 * height) };
             ScreenToClient(_hwnd, ref screen);
             MoveTo(new Vector2(screen.X, screen.Y));
@@ -205,16 +223,16 @@ static class SeatPointer
             MoveTo(WindowOwnPointer.Pointer + new Vector2(mouse.LastX, mouse.LastY) * _speed * _systemSpeed);
         }
         ushort flags = mouse.ButtonFlags;
-        Press(flags, 0x0001, 0x0002, MouseButton.Left);
-        Press(flags, 0x0004, 0x0008, MouseButton.Right);
-        Press(flags, 0x0010, 0x0020, MouseButton.Middle);
-        Press(flags, 0x0040, 0x0080, MouseButton.Xbutton1);
-        Press(flags, 0x0100, 0x0200, MouseButton.Xbutton2);
-        if ((flags & 0x0400) != 0)
+        Press(flags, RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_LEFT_BUTTON_UP, MouseButton.Left);
+        Press(flags, RI_MOUSE_RIGHT_BUTTON_DOWN, RI_MOUSE_RIGHT_BUTTON_UP, MouseButton.Right);
+        Press(flags, RI_MOUSE_MIDDLE_BUTTON_DOWN, RI_MOUSE_MIDDLE_BUTTON_UP, MouseButton.Middle);
+        Press(flags, RI_MOUSE_BUTTON_4_DOWN, RI_MOUSE_BUTTON_4_UP, MouseButton.Xbutton1);
+        Press(flags, RI_MOUSE_BUTTON_5_DOWN, RI_MOUSE_BUTTON_5_UP, MouseButton.Xbutton2);
+        if ((flags & RI_MOUSE_WHEEL) != 0)
         {
             Wheel((short)mouse.ButtonData, MouseButton.WheelUp, MouseButton.WheelDown);
         }
-        if ((flags & 0x0800) != 0)
+        if ((flags & RI_MOUSE_HWHEEL) != 0)
         {
             Wheel((short)mouse.ButtonData, MouseButton.WheelRight, MouseButton.WheelLeft);
         }
@@ -224,7 +242,7 @@ static class SeatPointer
     static float SystemSpeed()
     {
         int speed = 10;
-        SystemParametersInfo(0x0070, 0, ref speed, 0);
+        SystemParametersInfo(SPI_GETMOUSESPEED, 0, ref speed, 0);
         return speed / 10f;
     }
 
@@ -358,7 +376,7 @@ static class SeatPointer
         {
             ulong now = Time.GetTicksUsec();
             doubleClick = _lastPress.Button == button && now - _lastPress.Usec <= GetDoubleClickTime() * 1000UL
-                          && _lastPress.At.DistanceTo(at) <= GetSystemMetrics(36);
+                          && _lastPress.At.DistanceTo(at) <= GetSystemMetrics(SM_CXDOUBLECLK);
             _lastPress = doubleClick ? default : (button, now, at);
         }
         using var click = new InputEventMouseButton
@@ -378,7 +396,7 @@ static class SeatPointer
     static void Wheel(short delta, MouseButton positive, MouseButton negative)
     {
         MouseButton button = delta > 0 ? positive : negative;
-        float factor = Math.Abs(delta) / 120f;
+        float factor = Math.Abs(delta) / WHEEL_DELTA;
         SendButton(button, pressed: true, factor);
         SendButton(button, pressed: false, factor);
     }
@@ -428,7 +446,8 @@ static class SeatPointer
         {
             return Process.GetProcessById((int)pid).ProcessName == Process.GetCurrentProcess().ProcessName;
         }
-        catch (ArgumentException)
+        // Gone already, or exiting between the two calls.
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException)
         {
             return false;
         }

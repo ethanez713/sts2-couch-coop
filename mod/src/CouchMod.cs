@@ -1,4 +1,3 @@
-using System.Linq;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Logging;
