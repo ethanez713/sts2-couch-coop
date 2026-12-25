@@ -135,6 +135,7 @@ Start-Process powershell.exe -WindowStyle Hidden -ArgumentList @(
     "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$PSScriptRoot\couch-saves.ps1`"", "-SyncWhenClosed")
 Complete-CouchSession
 # The marker describes the last session's saves, which are about to be replaced.
+$lastCouchHash = if (Test-Path $seedMarker) { (Read-Json $seedMarker).hostHash }
 Remove-Item $seedMarker -ErrorAction SilentlyContinue
 
 # A saved run records the host's net id (1 offline, the Steam id when hosted through Steam), so
@@ -172,6 +173,7 @@ $coopAscension = Merge-CoopAscension $couchProgress (Join-Path $steamSaves "prog
 
 if ($useSteam) {
     Backup-SteamSettings
+    Backup-ModdedProgress $lastCouchHash
     # The modded profile picks its profile slot from its own profile.save.
     New-Item -ItemType Directory -Force -Path (Join-Path $steamAccount.FullName "modded") | Out-Null
     Copy-Item (Join-Path $steamAccount.FullName "profile.save") (Join-Path $steamAccount.FullName "modded\profile.save") -Force

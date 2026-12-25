@@ -90,7 +90,8 @@ couch run and a normal co-op run can never overwrite each other.
 
 **If you also play with mods outside this launcher, use `-Offline`.** A Steam-hosted couch
 session shares the `steam\<your Steam id>\modded\` profile that modded play uses, and every
-launch replaces its progress with your unmodded profile's.
+launch replaces its progress with your unmodded profile's. Progress it did not write itself is first
+copied to `%LOCALAPPDATA%\sts2-couch\modded-progress\`.
 
 Hosting through Steam runs the game on your Steam profile's own `settings.save` with mods on
 and the couch window layout. The launcher keeps your copy in `%LOCALAPPDATA%\sts2-couch\`

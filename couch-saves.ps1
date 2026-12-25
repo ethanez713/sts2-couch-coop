@@ -81,6 +81,7 @@ function Restore-SteamSettings {
 function Sync-HostProgressToSteam {
     if (-not (Test-Path $seedMarker)) { return }
     $marker = Read-Json $seedMarker
+    if ($marker.closed) { return }
     $hostProgress = Join-Path $marker.hostSaves "progress.save"
     $steamProgress = Join-Path $steamSaves "progress.save"
     if (-not (Test-Path $hostProgress)) { return }
@@ -109,6 +110,27 @@ function Sync-HostProgressToSteam {
 function Complete-CouchSession {
     Restore-SteamSettings
     Sync-HostProgressToSteam
+    Close-SeedMarker
+}
+
+# After its session, a change to the host save is the owner's own modded play, which must not
+# reach the Steam profile.
+function Close-SeedMarker {
+    if (-not (Test-Path $seedMarker)) { return }
+    $marker = Read-Json $seedMarker | Add-Member -Force -PassThru -NotePropertyName closed -NotePropertyValue $true
+    [IO.File]::WriteAllText($seedMarker, (ConvertTo-Json $marker))
+}
+
+# A Steam-hosted launch replaces the progress of the profile that the owner's own modded play uses.
+function Backup-ModdedProgress([string]$lastCouchHash) {
+    $progress = Join-Path (Get-SteamHostSaves) "progress.save"
+    if (-not (Test-Path $progress)) { return }
+    $backups = New-Item -ItemType Directory -Force -Path (Join-Path $workDir "modded-progress")
+    $known = @($lastCouchHash) + @(Get-ChildItem $backups -File | ForEach-Object { Get-FileSha $_.FullName })
+    if ($known -contains (Get-FileSha $progress)) { return }
+    $kept = Join-Path $backups "progress-$(Get-Date -Format yyyyMMdd-HHmmss).save"
+    Copy-Item $progress $kept
+    Write-SyncLog "Kept the modded profile's progress at $kept"
 }
 
 function Test-GameRunning { [bool](Get-Process -Name SlayTheSpire2 -ErrorAction SilentlyContinue) }
