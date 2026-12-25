@@ -1,3 +1,5 @@
+using System.Linq;
+using System.Reflection;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Logging;
@@ -24,6 +26,16 @@ public static class CouchMod
     // Seats 1–3. ENet reports that host as peer 1; the handshake is keyed on this SteamID64.
     public static ulong? CouchHostId { get; } = ReadUlong("--couch-host-id");
 
+    static bool PerfLogWanted => System.Array.IndexOf(OS.GetCmdlineArgs(), "--couch-perf") >= 0;
+
+    // A game update that breaks one of these costs only its feature. Any other patch guards the
+    // owner's saves, the network port or the connection, so its failure stops the mod.
+    static readonly System.Type[] Cosmetic =
+    {
+        typeof(EndTurnForAllButton), typeof(HideRemoteCursors), typeof(HideRemoteCursorsOnReady), typeof(SteamCouchNames),
+        typeof(NullCouchNames), typeof(CouchNamesOnConnect), typeof(CouchNamesOnDisconnect),
+    };
+
     static int? ReadSeat()
     {
         string? value = ArgValue("--couch-seat");
@@ -49,15 +61,34 @@ public static class CouchMod
             return;
         }
         SeatPointer.Configure();
-        new Harmony("sts2-couch.CouchCoop").PatchAll(typeof(CouchMod).Assembly);
+        ApplyPatches(new Harmony("sts2-couch.CouchCoop"));
         EndTurnForAll.StartListening();
         Callable.From(CouchWindow.Install).CallDeferred();
         Callable.From(WindowOwnPointer.Install).CallDeferred();
-        Callable.From(PerfLog.Install).CallDeferred();
+        if (PerfLogWanted)
+        {
+            Callable.From(PerfLog.Install).CallDeferred();
+        }
         if (SeatPointer.Active)
         {
             Callable.From(SoftwareCursor.AdoptGameCursor).CallDeferred();
         }
         Log.Info("[CouchCoop] patches applied");
+    }
+
+    static void ApplyPatches(Harmony harmony)
+    {
+        foreach (System.Type patch in typeof(CouchMod).Assembly.GetTypes().Where(t => t.GetCustomAttributes<HarmonyPatch>().Any()))
+        {
+            if (patch == typeof(TimeAsyncContinuations) && !PerfLogWanted) continue;
+            try
+            {
+                harmony.CreateClassProcessor(patch).Patch();
+            }
+            catch (System.Exception e) when (System.Array.IndexOf(Cosmetic, patch) >= 0)
+            {
+                Log.Error($"[CouchCoop] {patch.Name} is off: {(e.InnerException ?? e).Message}");
+            }
+        }
     }
 }

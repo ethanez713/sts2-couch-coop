@@ -122,6 +122,21 @@ function Test-SteamSession {
     Assert ((Get-ChildItem (Join-Path $env:LOCALAPPDATA "sts2-couch\unsynced") | Get-Content -Raw) -match "earned") "the couch progress is kept aside"
 }
 
+function Test-OwnModdedPlayIsKept {
+    New-Sandbox
+    $backups = Join-Path $env:LOCALAPPDATA "sts2-couch\modded-progress"
+    Invoke-Launcher 2
+    Wait-SessionClosed
+    Assert (-not (Get-ChildItem $backups -ErrorAction SilentlyContinue)) "a couch session alone leaves nothing to keep"
+    Assert ((Get-Text $hostLog) -notmatch "--couch-perf") "frame timing is off by default"
+    Write-Text $steamHostProgress (Get-Progress 5 "own modded play")
+    Invoke-Launcher 2 -more "-PerfLog"
+    Wait-SessionClosed
+    Assert ((Get-ChildItem $backups | Get-Content -Raw) -match "own modded play") "progress from the owner's modded play is kept"
+    Assert ((Get-Text $steamProgress) -notmatch "own modded play") "and never reaches the Steam profile"
+    Assert ((Get-Text $hostLog) -match "--couch-perf") "-PerfLog turns frame timing on"
+}
+
 function Test-OneLogFromLastSession {
     New-Sandbox
     Write-Text $hostLog "last session"
@@ -170,7 +185,7 @@ try {
         $env:STUB_SECONDS = "600"
         $script:stubSteam = Start-Process $steamExe -PassThru -WindowStyle Hidden
     }
-    foreach ($test in "Test-OfflineSession", "Test-SteamSession", "Test-OneLogFromLastSession", "Test-GameFailsToStart", "Test-WatcherWaitsForLauncher") {
+    foreach ($test in "Test-OfflineSession", "Test-SteamSession", "Test-OwnModdedPlayIsKept", "Test-OneLogFromLastSession", "Test-GameFailsToStart", "Test-WatcherWaitsForLauncher") {
         Write-Host $test
         try { & $test } catch { Assert $false "$test threw: $_ $($_.ScriptStackTrace)" }
     }

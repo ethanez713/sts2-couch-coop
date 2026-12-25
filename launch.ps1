@@ -15,6 +15,8 @@ param(
     [switch]$Offline,
     # Empty keeps the game's default (Direct3D 12 here).
     [ValidateSet("", "d3d12", "vulkan", "opengl3")] [string]$Renderer = "",
+    # Writes each window's frame timing to its log.
+    [switch]$PerfLog,
     # How long the host window gets to start listening before the client dials it.
     [int]$HostStartSeconds = 12,
     [string]$GameDir = "C:\Program Files (x86)\Steam\steamapps\common\Slay the Spire 2"
@@ -232,6 +234,7 @@ foreach ($slot in 0..($players.Count - 1)) {
                        "--fastmp", $(if ($slot -gt 0) { "join" } elseif ($resume) { "load" } else { "host_standard" }))
         if ($useSteam) { $gameArgs += @("--couch-host-id", $steamId) }
     }
+    if ($PerfLog) { $gameArgs += "--couch-perf" }
     if ($Renderer) { $gameArgs += @("--rendering-driver", $Renderer) }
     if ($InputMode -eq "mice") {
         $gameArgs += @("--couch-pointer", "`"$($p.Pointer)`"",
