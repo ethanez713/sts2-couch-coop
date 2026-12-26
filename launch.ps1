@@ -109,8 +109,12 @@ function Get-ProgressInt([string]$path, [string]$field) {
 # rewrites the rest of this 200 KB file (escaping, number formats) for no reason.
 function Set-ProgressInt([string]$path, [string]$field, [int]$value) {
     $text = [IO.File]::ReadAllText($path)
-    $text = [regex]::Replace($text, "(`"$field`"\s*:\s*)\d+", "`${1}$value")
-    [IO.File]::WriteAllText($path, $text)
+    $patched = [regex]::Replace($text, "(`"$field`"\s*:\s*)\d+", "`${1}$value")
+    if ($patched -eq $text) { return }
+    # Steam Cloud replaces a save whose timestamp is not its own.
+    $cloudTime = (Get-Item $path).LastWriteTimeUtc
+    [IO.File]::WriteAllText($path, $patched)
+    [IO.File]::SetLastWriteTimeUtc($path, $cloudTime)
 }
 
 # The lobby caps ascension at the lowest max among its players, so both windows get the
@@ -155,6 +159,7 @@ if ($useSteam) {
     Write-Warning "A Steam-hosted couch run is saved; start Steam and relaunch to resume it. Playing offline instead."
 }
 $hostSaves = if ($useSteam) { $steamHostSaves } else { $offlineHostSaves }
+$hostPlaysOwnerSaves = $hostSaves -eq $steamSaves
 
 # The offline windows load mods only from the mods folder; a Steam-on window would also load
 # every subscribed Workshop mod, so those are switched off to keep both modes identical.
@@ -175,7 +180,7 @@ $coopAscension = Merge-CoopAscension $couchProgress (Join-Path $steamSaves "prog
 
 if ($useSteam) {
     Backup-SteamSettings
-    Backup-ModdedProgress $lastCouchHash
+    if (-not $hostPlaysOwnerSaves) { Backup-ModdedProgress $lastCouchHash }
     # The modded profile picks its profile slot from its own profile.save.
     New-Item -ItemType Directory -Force -Path (Join-Path $steamAccount.FullName "modded") | Out-Null
     Copy-Item (Join-Path $steamAccount.FullName "profile.save") (Join-Path $steamAccount.FullName "modded\profile.save") -Force
@@ -186,7 +191,7 @@ for ($slot = 0; $slot -lt $players.Count; $slot++) {
     New-Item -ItemType Directory -Force -Path $saves | Out-Null
     foreach ($file in "progress.save", "prefs.save") {
         $source = Join-Path $steamSaves $file
-        if (Test-Path $source) { Copy-Item $source (Join-Path $saves $file) -Force }
+        if ($saves -ne $steamSaves -and (Test-Path $source)) { Copy-Item $source (Join-Path $saves $file) -Force }
     }
     if ($coopAscension) {
         Set-ProgressInt $couchProgress[$slot] "max_multiplayer_ascension" $coopAscension.max
@@ -205,7 +210,7 @@ for ($slot = 0; $slot -lt $players.Count; $slot++) {
     [IO.File]::WriteAllText($target, (ConvertTo-Json $settings -Depth 10))
 }
 
-Write-SeedMarker $hostSaves (Get-FileSha (Join-Path $steamSaves "progress.save")) (Get-FileSha $couchProgress[0])
+if (-not $hostPlaysOwnerSaves) { Write-SeedMarker $hostSaves (Get-FileSha (Join-Path $steamSaves "progress.save")) (Get-FileSha $couchProgress[0]) }
 
 # Offline, --fastmp is the game's own loopback mode: ENet on 127.0.0.1:33771 instead of Steam
 # networking, every window with Steam off (see above). Hosted through Steam, the couch mod opens

@@ -22,10 +22,20 @@ $steamAccount = Get-ChildItem (Join-Path $userData "steam") -Directory -ErrorAct
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if (-not $steamAccount) { throw "No Steam save folder under $userData\steam. Run the game through Steam once first." }
 $profileId = (Read-Json (Join-Path $steamAccount.FullName "profile.save")).last_profile_id
-$steamSaves = Join-Path $steamAccount.FullName "profile$profileId\saves"
 $steamId = $steamAccount.Name
 $steamSettings = Join-Path $steamAccount.FullName "settings.save"
 $steamSettingsBackup = Join-Path $workDir "steam-settings.save"
+
+# The backup exists while a Steam-hosted session runs on couch settings.
+function Test-OwnerPlaysModded {
+    $settings = if (Test-Path $steamSettingsBackup) { $steamSettingsBackup } else { $steamSettings }
+    try { [bool](Read-Json $settings).mod_settings.mods_enabled } catch { $false }
+}
+
+# The owner's own progress. With mods on in normal play the game keeps it under modded\, which is
+# then also where a Steam-hosted couch host saves.
+$ownerPlaysModded = Test-OwnerPlaysModded
+$steamSaves = Join-Path $steamAccount.FullName "$(if ($ownerPlaysModded) { 'modded\' })profile$profileId\saves"
 
 function Get-CouchSaves([int]$netId) { Join-Path $userData "default\$netId\$couchProfile\saves" }
 

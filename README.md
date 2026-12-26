@@ -56,13 +56,12 @@ Double-click `couch-coop.bat`, or run it with names: `couch-coop.bat -Player1 Et
     focuses it; tapping doesn't.
 - Only the focused window plays sound.
 
-## Touch in normal play, without mods
+## Touch in normal play
 
-Copy `override.cfg` next to `SlayTheSpire2.exe`. Without it, the game finds what is under
-the pointer from the Windows cursor, which a finger doesn't move, so dragging a card onto
-an enemy never targets it. The file makes the game use the touch position instead. It is
-an engine setting, not a mod: saves, achievements and online play are unaffected. To undo,
-delete it.
+The game finds what is under the pointer from the Windows cursor, which a finger doesn't move, so
+dragging a card onto an enemy never targets it. Touch-STS2 fixes that in normal play too: subscribe
+to it and turn mods on in the game. The game then keeps your progress in a separate modded profile,
+which starts empty: copy `progress.save` from `profile1\saves` to `modded\profile1\saves` first.
 
 ## Couch mod
 
@@ -88,10 +87,13 @@ The host saves to `steam\<your Steam id>\modded\` when hosting through Steam, or
 `default\1\modded\` offline. Unmodded play never reads a `modded` folder, so an in-progress
 couch run and a normal co-op run can never overwrite each other.
 
-**If you also play with mods outside this launcher, use `-Offline`.** A Steam-hosted couch
-session shares the `steam\<your Steam id>\modded\` profile that modded play uses, and every
-launch replaces its progress with your unmodded profile's. Progress it did not write itself is first
-copied to `%LOCALAPPDATA%\sts2-couch\modded-progress\`.
+The launcher takes your own progress from the profile your normal play uses: with mods turned on
+in the game's settings that is `steam\<your Steam id>\modded\`, otherwise the unmodded one.
+- **Mods on:** a Steam-hosted couch host plays directly on that profile, so a couch run and a
+  modded co-op run of your own share one save slot. `-Offline` keeps them apart.
+- **Mods off:** a Steam-hosted launch replaces the progress in the `modded` folder with your
+  unmodded profile's. Progress it did not write itself is first copied to
+  `%LOCALAPPDATA%\sts2-couch\modded-progress\`.
 
 Hosting through Steam runs the game on your Steam profile's own `settings.save` with mods on
 and the couch window layout. The launcher keeps your copy in `%LOCALAPPDATA%\sts2-couch\`

@@ -137,6 +137,30 @@ function Test-OwnModdedPlayIsKept {
     Assert ((Get-Text $hostLog) -match "--couch-perf") "-PerfLog turns frame timing on"
 }
 
+# With mods on in normal play the modded profile is the owner's own, never a copy to replace.
+function Test-OwnerWhoPlaysModded {
+    New-Sandbox
+    Write-Text (Join-Path $account "settings.save") '{"mod_settings": {"mods_enabled": true}}'
+    Write-Text $steamHostProgress (Get-Progress 5 "own modded play")
+    (Get-Item $steamHostProgress).LastWriteTimeUtc = [datetime]"2026-01-02T03:04:05Z"
+    Write-Text $clientProgress (Get-Progress 7 "old client")
+    $unmodded = Get-Text $steamProgress
+    Invoke-Launcher 5
+    Assert ($exitCode -eq 0) "launcher succeeds: $output"
+    Assert ((Get-Text $steamHostProgress) -match '": 7, .*own modded play') "a Steam-hosted host plays on the owner's modded progress"
+    Assert ((Get-Item $steamHostProgress).LastWriteTimeUtc -eq [datetime]::Parse("2026-01-02T03:04:05Z").ToUniversalTime()) "which keeps its cloud timestamp"
+    Assert ((Get-Text $clientProgress) -match "own modded play") "player 2 starts from it"
+    Write-Text $steamHostProgress (Get-Progress 8 "earned with Steam")
+    Wait-SessionClosed
+    Assert ((Get-Text $steamHostProgress) -match "earned with Steam") "what the host earns stays"
+    Assert (-not (Test-Path (Join-Path $env:LOCALAPPDATA "sts2-couch\unsynced"))) "nothing is reported as unsynced"
+    Invoke-Launcher 5 -more "-Offline"
+    Write-Text $offlineHostProgress (Get-Progress 9 "earned offline")
+    Wait-SessionClosed
+    Assert ((Get-Text $steamHostProgress) -match "earned offline") "offline progress reaches the modded profile"
+    Assert ((Get-Text $steamProgress) -eq $unmodded) "the unmodded profile is untouched"
+}
+
 function Test-OneLogFromLastSession {
     New-Sandbox
     Write-Text $hostLog "last session"
@@ -185,7 +209,7 @@ try {
         $env:STUB_SECONDS = "600"
         $script:stubSteam = Start-Process $steamExe -PassThru -WindowStyle Hidden
     }
-    foreach ($test in "Test-OfflineSession", "Test-SteamSession", "Test-OwnModdedPlayIsKept", "Test-OneLogFromLastSession", "Test-GameFailsToStart", "Test-WatcherWaitsForLauncher") {
+    foreach ($test in "Test-OfflineSession", "Test-SteamSession", "Test-OwnModdedPlayIsKept", "Test-OwnerWhoPlaysModded", "Test-OneLogFromLastSession", "Test-GameFailsToStart", "Test-WatcherWaitsForLauncher") {
         Write-Host $test
         try { & $test } catch { Assert $false "$test threw: $_ $($_.ScriptStackTrace)" }
     }
